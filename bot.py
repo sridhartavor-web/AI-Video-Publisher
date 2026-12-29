@@ -4,10 +4,10 @@ PIL.Image.ANTIALIAS = PIL.Image.LANCZOS
 import glob
 import json
 import random
-import asyncio
+import numpy as np
+import soundfile as sf
 import requests
-import edge_tts
-from gtts import gTTS
+from kokoro import KPipeline
 from google import genai
 from moviepy.config import change_settings
 from moviepy.editor import (
@@ -22,6 +22,9 @@ from googleapiclient.http import MediaFileUpload
 magick_bins = glob.glob("/usr/bin/magick") or glob.glob("/usr/bin/convert")
 if magick_bins:
     change_settings({"IMAGEMAGICK_BINARY": magick_bins[0]})
+
+# Initialize local neural TTS voice (energetic American male voice)
+tts_pipeline = KPipeline(lang_code="a")
 
 # 1. Generate a 5-scene fast-paced visual story + curiosity title
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
@@ -66,23 +69,19 @@ def fetch_pixabay_clip(query, filename):
     with open(filename, "wb") as f:
         f.write(requests.get(video_url).content)
 
-# 3. Generate voiceover (tries edge-tts, auto-falls back to Google TTS if IP blocked)
-async def make_voice(text, filename):
-    try:
-        communicate = edge_tts.Communicate(text, "en-US-AndrewMultilingualNeural", rate="+14%")
-        await communicate.save(filename)
-    except Exception as e:
-        print(f"edge-tts blocked ({e}), switching to gTTS fallback...")
-        tts = gTTS(text=text, lang="en", slow=False)
-        tts.save(filename)
+# 3. Generate fast neural voiceover + matching video clip + pop-up captions
+def make_voice(text, filename):
+    generator = tts_pipeline(text, voice="am_michael", speed=1.15)
+    audio_chunks = [audio for _, _, audio in generator]
+    sf.write(filename, np.concatenate(audio_chunks), 24000)
 
-async def build_scenes():
+def build_scenes():
     final_clips = []
     for idx, scene in enumerate(scenes):
-        voice_file = f"voice_{idx}.mp3"
+        voice_file = f"voice_{idx}.wav"
         clip_file = f"clip_{idx}.mp4"
 
-        await make_voice(scene["narration"], voice_file)
+        make_voice(scene["narration"], voice_file)
         audio = AudioFileClip(voice_file)
         dur = audio.duration + 0.15
 
@@ -125,7 +124,7 @@ async def build_scenes():
 
     return concatenate_videoclips(final_clips, method="compose")
 
-final_video = asyncio.run(build_scenes())
+final_video = build_scenes()
 final_video.write_videofile("final_short.mp4", fps=30, codec="libx264", audio_codec="aac")
 
 # 4. Upload to YouTube Shorts
