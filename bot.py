@@ -1,10 +1,13 @@
 import os
+import glob
 import json
 import random
 import asyncio
 import requests
 import edge_tts
+from gtts import gTTS
 from google import genai
+from moviepy.config import change_settings
 from moviepy.editor import (
     VideoFileClip, AudioFileClip, TextClip,
     CompositeVideoClip, concatenate_videoclips
@@ -12,6 +15,11 @@ from moviepy.editor import (
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+
+# Auto-detect ImageMagick binary on Ubuntu 24.04
+magick_bins = glob.glob("/usr/bin/magick") or glob.glob("/usr/bin/convert")
+if magick_bins:
+    change_settings({"IMAGEMAGICK_BINARY": magick_bins[0]})
 
 # 1. Generate a 5-scene fast-paced visual story + curiosity title
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
@@ -56,15 +64,23 @@ def fetch_pixabay_clip(query, filename):
     with open(filename, "wb") as f:
         f.write(requests.get(video_url).content)
 
-# 3. Generate fast voiceover + matching video clip + pop-up captions per scene
+# 3. Generate voiceover (tries edge-tts, auto-falls back to Google TTS if IP blocked)
+async def make_voice(text, filename):
+    try:
+        communicate = edge_tts.Communicate(text, "en-US-AndrewMultilingualNeural", rate="+14%")
+        await communicate.save(filename)
+    except Exception as e:
+        print(f"edge-tts blocked ({e}), switching to gTTS fallback...")
+        tts = gTTS(text=text, lang="en", slow=False)
+        tts.save(filename)
+
 async def build_scenes():
     final_clips = []
     for idx, scene in enumerate(scenes):
         voice_file = f"voice_{idx}.mp3"
         clip_file = f"clip_{idx}.mp4"
 
-        communicate = edge_tts.Communicate(scene["narration"], "en-US-AndrewMultilingualNeural", rate="+14%")
-        await communicate.save(voice_file)
+        await make_voice(scene["narration"], voice_file)
         audio = AudioFileClip(voice_file)
         dur = audio.duration + 0.15
 
