@@ -12,7 +12,6 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 prompt = "Write a 30-second fascinating psychology fact for a YouTube Short. Output ONLY the spoken narration text, no hashtags or titles."
 script = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text.strip()
 
-
 # 2. Convert script to free AI voiceover
 async def make_voice():
     communicate = edge_tts.Communicate(script, "en-US-ChristopherNeural")
