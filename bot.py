@@ -1,4 +1,5 @@
 import os
+import time
 import PIL.Image
 PIL.Image.ANTIALIAS = PIL.Image.LANCZOS
 import glob
@@ -27,7 +28,7 @@ if magick_bins:
 tts_pipeline = KPipeline(lang_code="a")
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
-# 1. Generate a visual-first 8-scene dramatic story (~20 seconds)
+# 1. Generate a visual-first 8-scene dramatic story (~20 seconds) with auto-retry
 prompt = """Write a thrilling 20-second YouTube Short script about a dramatic real-world phenomenon in nature, space, the deep ocean, extreme weather, or survival science.
 Rules:
 - Choose a topic with vivid, real-world visuals (e.g., lightning strikes, deep sea predators, volcanoes, black holes, tornadoes, extreme survival).
@@ -50,7 +51,21 @@ Rules:
   ]
 }"""
 
-raw = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text.strip()
+raw = None
+for m in ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-3-flash-preview"]:
+    for attempt in range(3):
+        try:
+            raw = client.models.generate_content(model=m, contents=prompt).text.strip()
+            break
+        except Exception as e:
+            print(f"{m} busy (attempt {attempt+1}): {e}")
+            time.sleep(5)
+    if raw:
+        break
+
+if not raw:
+    raise RuntimeError("All Gemini models temporarily unavailable after retries.")
+
 raw = raw.replace("```json", "").replace("```", "").strip()
 story = json.loads(raw)
 title = story["title"]
