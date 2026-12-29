@@ -17,7 +17,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg imagemagick fonts-dejavu-core espeak-ng
           sudo sed -i 's/rights="none" pattern="@\*"/rights="read|write" pattern="@*"/' /etc/ImageMagick-*/policy.xml || true
-          pip install torch --index-url https://pytorch.org
+          TORCH_URL="https://""download.""pytorch.org""/whl/cpu"
+          pip install torch --index-url "$TORCH_URL"
           pip install -r requirements.txt
       - name: Generate and Upload Video
         env:
