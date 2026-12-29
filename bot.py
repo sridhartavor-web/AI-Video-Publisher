@@ -1,4 +1,6 @@
 import os
+import PIL.Image
+PIL.Image.ANTIALIAS = PIL.Image.LANCZOS
 import glob
 import json
 import random
